@@ -46,7 +46,7 @@ The resource group is passed by id and parsed.
 ```hcl
 module "action_group" {
   source  = "libre-devops/monitor-action-group/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids["rg-ldo-uks-prd-001"]
   tags              = module.tags.tags
@@ -120,15 +120,15 @@ The Requirements, Providers, Inputs, Outputs, and Resources below are generated 
 ## Requirements
 
 | Name | Version |
-|------|---------|
-| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.9.0, < 2.0.0 |
-| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 4.0.0, < 5.0.0 |
+| ---- | ------- |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.17.0, < 2.0.0 |
+| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | >= 5.0.0, < 6.0.0 |
 
 ## Providers
 
 | Name | Version |
-|------|---------|
-| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 4.0.0, < 5.0.0 |
+| ---- | ------- |
+| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 5.0.0, < 6.0.0 |
 
 ## Modules
 
@@ -137,13 +137,13 @@ No modules.
 ## Resources
 
 | Name | Type |
-|------|------|
+| ---- | ---- |
 | [azurerm_monitor_action_group.this](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/monitor_action_group) | resource |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-|------|-------------|------|---------|:--------:|
+| ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_action_groups"></a> [action\_groups](#input\_action\_groups) | Action groups keyed by name (ag-ldo-uks-prd-001). Every receiver type is a list; receivers<br/>that support the common alert schema default it to true (the modern payload downstream tools<br/>expect; opting out is surfaced by a check). Fields:<br/>  short\_name   1 to 12 characters, shown in SMS and email notifications (required).<br/>  enabled      Defaults to true; false silences the group without unwiring it.<br/>  *\_receivers  email, sms, voice, webhook (with optional AAD auth), event\_hub, azure\_function,<br/>               logic\_app, automation\_runbook, arm\_role, azure\_app\_push, itsm. | <pre>map(object({<br/>    short_name = string<br/>    enabled    = optional(bool, true)<br/>    tags       = optional(map(string))<br/><br/>    email_receivers = optional(list(object({<br/>      name                    = string<br/>      email_address           = string<br/>      use_common_alert_schema = optional(bool, true)<br/>    })), [])<br/><br/>    sms_receivers = optional(list(object({<br/>      name         = string<br/>      country_code = string<br/>      phone_number = string<br/>    })), [])<br/><br/>    voice_receivers = optional(list(object({<br/>      name         = string<br/>      country_code = string<br/>      phone_number = string<br/>    })), [])<br/><br/>    webhook_receivers = optional(list(object({<br/>      name                    = string<br/>      service_uri             = string<br/>      use_common_alert_schema = optional(bool, true)<br/>      aad_auth = optional(object({<br/>        object_id      = string<br/>        identifier_uri = optional(string)<br/>        tenant_id      = optional(string)<br/>      }))<br/>    })), [])<br/><br/>    event_hub_receivers = optional(list(object({<br/>      name                    = string<br/>      event_hub_namespace     = string<br/>      event_hub_name          = string<br/>      subscription_id         = optional(string)<br/>      tenant_id               = optional(string)<br/>      use_common_alert_schema = optional(bool, true)<br/>    })), [])<br/><br/>    azure_function_receivers = optional(list(object({<br/>      name                     = string<br/>      function_app_resource_id = string<br/>      function_name            = string<br/>      http_trigger_url         = string<br/>      use_common_alert_schema  = optional(bool, true)<br/>    })), [])<br/><br/>    logic_app_receivers = optional(list(object({<br/>      name                    = string<br/>      resource_id             = string<br/>      callback_url            = string<br/>      use_common_alert_schema = optional(bool, true)<br/>    })), [])<br/><br/>    automation_runbook_receivers = optional(list(object({<br/>      name                    = string<br/>      automation_account_id   = string<br/>      runbook_name            = string<br/>      webhook_resource_id     = string<br/>      is_global_runbook       = optional(bool, false)<br/>      service_uri             = string<br/>      use_common_alert_schema = optional(bool, true)<br/>    })), [])<br/><br/>    arm_role_receivers = optional(list(object({<br/>      name                    = string<br/>      role_id                 = string<br/>      use_common_alert_schema = optional(bool, true)<br/>    })), [])<br/><br/>    azure_app_push_receivers = optional(list(object({<br/>      name          = string<br/>      email_address = string<br/>    })), [])<br/><br/>    itsm_receivers = optional(list(object({<br/>      name                 = string<br/>      connection_id        = string<br/>      workspace_id         = string<br/>      ticket_configuration = string<br/>      region               = string<br/>    })), [])<br/>  }))</pre> | `{}` | no |
 | <a name="input_location"></a> [location](#input\_location) | Azure region for the action groups. Action groups are a global service; the default is the literal "global", and regional values exist only for the regional-processing preview. | `string` | `"global"` | no |
 | <a name="input_resource_group_id"></a> [resource\_group\_id](#input\_resource\_group\_id) | Resource id of the resource group the action groups are created in. The resource group name and subscription are parsed from this id. | `string` | n/a | yes |
@@ -152,7 +152,7 @@ No modules.
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_ids"></a> [ids](#output\_ids) | Map of action group name to its resource id. |
 | <a name="output_ids_zipmap"></a> [ids\_zipmap](#output\_ids\_zipmap) | Map of action group name to a { name, id } object, for passing where both are needed together. |
 | <a name="output_names"></a> [names](#output\_names) | The action group names. |

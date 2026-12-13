@@ -46,7 +46,7 @@ The resource group is passed by id and parsed.
 ```hcl
 module "action_group" {
   source  = "libre-devops/monitor-action-group/azurerm"
-  version = "~> 4.0"
+  version = "~> 5.0"
 
   resource_group_id = module.rg.ids["rg-ldo-uks-prd-001"]
   tags              = module.tags.tags
