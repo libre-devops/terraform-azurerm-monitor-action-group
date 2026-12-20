@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      terraform_workspace:
+        description: "Terraform workspace for the self-test. Every example puts it in its resource names, so set another one when an estate in the subscription already uses the dev names."
+        required: false
+        default: "dev"
 
 permissions:
   contents: read
@@ -108,6 +113,7 @@ jobs:
         with:
           terraform-code-location: examples
           terraform-stack-to-run-json: '["minimal","complete"]'
+          terraform-workspace: ${{ inputs.terraform_workspace || 'dev' }}
           run-terraform-plan: true
           run-terraform-apply: true
           arm-client-id: ${{ vars.AZURE_CLIENT_ID }}
@@ -126,6 +132,7 @@ jobs:
         with:
           terraform-code-location: examples
           terraform-stack-to-run-json: '["minimal","complete"]'
+          terraform-workspace: ${{ inputs.terraform_workspace || 'dev' }}
           run-terraform-plan: false
           run-terraform-plan-destroy: true
           run-terraform-destroy: true
