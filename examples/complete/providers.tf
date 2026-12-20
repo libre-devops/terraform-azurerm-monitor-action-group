@@ -9,3 +9,9 @@ provider "azurerm" {
   storage_use_azuread = true
   use_oidc            = true
 }
+
+# azapi writes the paging group's managed identity, which azurerm cannot. Microsoft.Insights is
+# registered by the azurerm provider block above.
+provider "azapi" {
+  use_oidc = true
+}

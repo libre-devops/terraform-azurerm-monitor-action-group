@@ -1,8 +1,10 @@
-# Plan-time tests for the module. The provider is mocked, so no credentials, no features block,
+# Plan-time tests for the module. The providers are mocked, so no credentials, no features block,
 # and no cloud calls are needed:
 #   terraform init -backend=false && terraform test
 
 mock_provider "azurerm" {}
+
+mock_provider "azapi" {}
 
 variables {
   resource_group_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ldo-uks-tst-01"
@@ -69,6 +71,18 @@ run "sensible_defaults" {
   assert {
     condition     = tolist(azurerm_monitor_action_group.this["ag-ldo-uks-tst-01"].logic_app_receiver)[0].use_common_alert_schema == true
     error_message = "Logic app receivers should default the common alert schema on."
+  }
+
+  # The managed identity is opt-in: a group that sets neither identity nor a receiver's
+  # managed_identity gets no azapi resource, so a stack that predates it plans no changes.
+  assert {
+    condition     = length(azapi_update_resource.managed_identity) == 0
+    error_message = "A group without identity or managed_identity should make no azapi call."
+  }
+
+  assert {
+    condition     = output.identity_principal_ids["ag-ldo-uks-tst-01"] == null
+    error_message = "A group without an identity should have no principal id."
   }
 }
 

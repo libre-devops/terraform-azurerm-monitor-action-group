@@ -24,10 +24,12 @@ module "rg" {
 }
 
 # Complete call: the appliable receiver surface. The paging group fans out to email, a webhook,
-# the Monitoring Reader ARM role, and the Azure mobile app; the second group shows enabled = false, silencing without unwiring (its alerts
-# park until re-enabled). Receivers needing live backing resources (event hub, function, logic
-# app, runbook, ITSM) are covered by the mocked tests; the logic app receiver gets its live outing
-# in the logic-app-workflow module's alert-storm example.
+# the Monitoring Reader ARM role, and the Azure mobile app, and opts in to a system-assigned
+# identity; the second group shows enabled = false, silencing without unwiring (its alerts park
+# until re-enabled). Receivers needing live backing resources (event hub, function, logic app,
+# runbook, ITSM) and the receivers that call those as an identity are covered by the mocked tests;
+# the logic app receiver gets its live outing in the logic-app-workflow module's alert-storm
+# example.
 module "action_group" {
   source = "../../"
 
@@ -37,6 +39,10 @@ module "action_group" {
   action_groups = {
     (local.ag_page) = {
       short_name = "page-oncall"
+
+      # The action group's managed identity is a preview feature of Azure Monitor, written through
+      # azapi at action_group_api_version, which defaults to 2024-10-01-preview for that reason.
+      identity = { type = "SystemAssigned" }
 
       email_receivers = [
         { name = "Notify the on call mailbox", email_address = "oncall@example.com" },

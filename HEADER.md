@@ -38,6 +38,15 @@ Sentinel automation all end at one. The module keeps them boring and correct:
   groups (legal, occasionally deliberate) warn instead of failing.
 - Groups are global (`location = "global"` default); `enabled = false` silences a group without
   unwiring it.
+- **Managed identity, opt-in (preview)**: a group can be given a managed identity, and its Logic
+  App, function, Event Hub and runbook receivers can call their targets as it. azurerm cannot
+  write either, so the module does it with one azapi write per group that asks; a group that does
+  not ask gets no azapi call. The action group's managed identity is a preview feature of Azure
+  Monitor, so `action_group_api_version` defaults to a preview, `2024-10-01-preview`. The azapi
+  sister,
+  [terraform-azapi-monitor-action-group](https://github.com/libre-devops/terraform-azapi-monitor-action-group),
+  sends the identity in the group's own PUT instead, and gives every group a system-assigned
+  identity by default.
 
 The resource group is passed by id and parsed.
 
@@ -71,13 +80,112 @@ module "action_group" {
 }
 ```
 
+## Managed identity (preview, opt-in)
+
+The action group's managed identity is a preview feature of Azure Monitor. It exists from
+api-version 2024-10-01-preview, which is why `action_group_api_version` defaults to that preview.
+azurerm 5.16.0 writes action groups at 2023-01-01, which has neither the group's identity nor a
+receiver's `managedIdentity`, so the module writes both through azapi, for the groups that ask:
+
+| Input | Values | Unset | Effect |
+|-------|--------|-------|--------|
+| `identity` on a group | `{ type = "SystemAssigned" }`, `{ type = "UserAssigned", identity_ids = [...] }`, `{ type = "SystemAssigned, UserAssigned", identity_ids = [...] }`, `{ type = "None" }` | no azapi call | The identities the group has. `None` removes them. |
+| `managed_identity` on a webhook, Event Hub, function, Logic App or runbook receiver | `"SystemAssigned"`, the principal id of one of the group's user-assigned identities, `"None"` | nothing is sent | The identity the group calls that receiver's target as. |
+
+```hcl
+action_groups = {
+  "ag-ldo-uks-prd-001" = {
+    short_name = "page-oncall"
+    identity   = { type = "SystemAssigned" }
+
+    logic_app_receivers = [
+      {
+        name             = "Run the alert storm playbook"
+        resource_id      = module.logic_app_workflow.ids["logic-ldo-uks-prd-001"]
+        callback_url     = azurerm_logic_app_trigger_http_request.storm.callback_url
+        managed_identity = "SystemAssigned"
+      }
+    ]
+  }
+}
+```
+
+- **One azapi write per group that asks.** For each group that sets `identity`, or a receiver's
+  `managed_identity`, the module adds an `azapi_update_resource` at `action_group_api_version`: it
+  reads the group, merges the identity and the receivers' `managedIdentity` in, and PUTs the
+  result, so everything azurerm set goes back as Azure holds it. A group that sets neither gets no
+  azapi call. A PATCH cannot do it: Azure's PATCH body for an action group has no receivers.
+- **It runs again after every azurerm update.** azurerm PUTs the whole group, at 2023-01-01, on
+  every update, and that may drop the identity and the receivers' `managedIdentity`.
+  `replace_triggered_by` runs the write again in the same apply, so the group can be without them
+  only for the moment between the two writes. If Azure does drop a system-assigned identity, the
+  one the write puts back has a new principal id.
+- **Prefer a user-assigned identity for one that is granted roles.** `identity_principal_ids` comes
+  from the write's response, so it is unknown at plan whenever the write runs again, which is after
+  every change to the group, and a role assignment that names it is replaced in that apply. A
+  user-assigned identity's principal id comes from its own module, so its role assignments stay
+  put. The azapi sister has neither the second write nor this.
+- **Unset leaves Azure as it is.** Taking `identity` away from a group removes the azapi resource
+  from state and sends nothing, so the identity stays. Set `{ type = "None" }`, apply, then take it
+  away. A receiver's `managed_identity` works the same way: `"None"` removes it, unset keeps what
+  Azure has.
+- **Removing one user-assigned identity.** The write merges into what Azure holds, so an id taken
+  out of `identity_ids` stays attached while the type still includes `UserAssigned`. Detach it with
+  `az monitor action-group identity remove --user-assigned <id>`, or use the azapi sister, which
+  sends the whole identity.
+- **Receivers are matched by name.** The write names every receiver of a type that sets
+  `managed_identity`, the others by name alone, so a group that uses the write needs unique receiver
+  names; Azure requires them anyway, and a validation checks it for those groups.
+- **An identity with no role grants nothing**, and the module assigns none. The portal adds the
+  role when a receiver's identity is set there; Terraform, the CLI and the SDKs do not. Microsoft's
+  roles per action:
+
+  | Receiver | Role on the target |
+  |----------|--------------------|
+  | Logic App | Logic App Contributor (`87a39d53-fc1b-424a-814c-f7e04687dc9e`) |
+  | Event Hub | Azure Event Hubs Data Sender (`2b629674-e913-4c01-ae53-ef4638d8f975`) |
+  | Automation runbook | Automation Contributor (`f353d9bd-d4a6-484e-a77a-8050b599b867`) |
+  | Function | Microsoft Entra ID authorisation on the function app (App Service authentication) |
+
+- **Webhooks.** The API takes `managedIdentity` on a webhook receiver, and the module sends it, but
+  Microsoft lists managed identity support for the Logic App, function, Event Hub and runbook
+  actions only. A `check` warns when a webhook receiver sets it.
+- **Not yet proven against Azure.** Two values may not come back from Azure as they were sent, and
+  if either does not, every plan shows the write changing it back. The combined type is sent as the
+  API spells it, `SystemAssigned,UserAssigned`, while Microsoft's published examples show Azure
+  returning `UserAssigned, SystemAssigned`. A receiver's `SystemAssigned` may be stored as the
+  group's principal id, as Microsoft's examples show receivers carrying one. A single identity type
+  and a user-assigned principal id on a receiver have neither problem.
+
+See what a group has:
+
+```bash
+az monitor action-group identity show --name <group> --resource-group <rg>
+```
+
+## Upgrading from 5.0.x to 5.1.0
+
+No input or output is renamed and nothing is replaced. A stack that changes nothing plans no
+changes.
+
+- **The azapi provider is required** (`Azure/azapi`, `>= 2.2.0, < 3.0.0`). Run
+  `terraform init -upgrade` once. No azapi call is made until a group sets `identity` or a
+  receiver's `managed_identity`; a stack that does should configure `provider "azapi"` the way it
+  configures azurerm (the complete example does).
+- **New inputs:** `identity` per group, `managed_identity` on the webhook, Event Hub, function,
+  Logic App and runbook receivers, and `action_group_api_version`. All are optional and unset by
+  default.
+- **New output:** `identity_principal_ids`. `ids` and `ids_zipmap` now wait for the identity write.
+- **New check:** `webhook_managed_identity_is_unsupported`.
+
 ## Examples
 
 - [`examples/minimal`](./examples/minimal) - one group, one email receiver.
-- [`examples/complete`](./examples/complete) - the appliable receiver surface (email, SMS and
-  voice on Ofcom-reserved test numbers, webhook, ARM role, app push) plus a disabled group;
-  receivers needing live backing resources are covered by the mocked tests, and the logic app
-  receiver gets its live outing in the logic-app-workflow module's alert-storm example.
+- [`examples/complete`](./examples/complete) - the appliable receiver surface (email, webhook, ARM
+  role, app push) on a group that opts in to a system-assigned identity (preview), plus a disabled
+  group; receivers needing live backing resources, the receivers that call those as an identity,
+  and phone receivers are covered by the mocked tests, and the logic app receiver gets its live
+  outing in the logic-app-workflow module's alert-storm example.
 
 ## Developing
 

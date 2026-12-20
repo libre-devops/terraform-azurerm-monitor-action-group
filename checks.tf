@@ -40,3 +40,16 @@ check "common_alert_schema_optouts_are_visible" {
     error_message = "At least one receiver opts out of the common alert schema: expect the legacy payload shape there."
   }
 }
+
+# The API takes managedIdentity on webhook receivers, but Microsoft lists managed identity support
+# for the Logic App, function, Event Hub and runbook actions only, not for webhooks.
+check "webhook_managed_identity_is_unsupported" {
+  assert {
+    condition = alltrue(flatten([
+      for g in values(var.action_groups) : [
+        for r in g.webhook_receivers : r.managed_identity == null || r.managed_identity == "None"
+      ]
+    ]))
+    error_message = "A webhook receiver sets managed_identity. Microsoft supports managed identity for Logic App, function, Event Hub and runbook actions only; a webhook does not authenticate with it."
+  }
+}
